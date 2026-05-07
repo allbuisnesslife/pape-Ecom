@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AmbulanceGIS Dakar — Cartographie & Optimisation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --panel: #111827;
+    --card: #1a2235;
+    --border: #1e3a5f;
+    --accent: #00d4ff;
+    --accent2: #ff4757;
+    --accent3: #2ed573;
+    --accent4: #ffa502;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --red: #ef4444;
+    --orange: #f97316;
+    --yellow: #eab308;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    height: 100vh;
+    display: grid;
+    grid-template-rows: 60px 1fr;
+    grid-template-columns: 320px 1fr 320px;
+    overflow: hidden;
+  }
+
+  /* HEADER */
+  header {
+    grid-column: 1 / -1;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 1.5rem;
+    gap: 1rem;
+    position: relative;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: var(--accent2);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem;
+  }
+
+  .logo-text {
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-stats {
+    display: flex;
+    gap: 1.5rem;
+    margin-left: 2rem;
+  }
+
+  .hstat {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .hstat-val {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .pulse-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent3);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.3); }
+  }
+
+  .header-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  .time { color: var(--accent); font-weight: 700; }
+
+  /* LEFT PANEL */
+  .left-panel {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-section {
+    padding: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-title {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+  }
+
+  /* Layer controls */
+  .layer-group { display: flex; flex-direction: column; gap: 0.4rem; }
+
+  .layer-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.6rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .layer-toggle:hover { border-color: var(--accent); }
+  .layer-toggle.active { border-color: var(--accent); background: rgba(0,212,255,0.05); }
+
+  .layer-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .layer-name {
+    font-size: 0.8rem;
+    font-weight: 600;
+    flex: 1;
+  }
+
+  .layer-count {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    background: var(--bg);
+    padding: 1px 6px;
+    border-radius: 10px;
+  }
+
+  /* Proximity search */
+  .search-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .form-label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .form-select, .form-btn {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .form-select:focus { outline: none; border-color: var(--accent); }
+
+  .form-btn {
+    background: var(--accent2);
+    border-color: var(--accent2);
+    font-weight: 700;
+    transition: all 0.2s;
+    text-align: center;
+  }
+
+  .form-btn:hover { background: #ff6b7a; }
+  .form-btn.secondary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+
+  .info-text {
+    font-size: 0.7rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    padding: 0.4rem 0.6rem;
+    background: rgba(0,212,255,0.05);
+    border-radius: 4px;
+    border-left: 2px solid var(--accent);
+  }
+
+  /* Embouteillages list */
+  .embout-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+
+  .embout-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    background: var(--card);
+    border-radius: 6px;
+    border-left: 3px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .embout-item:hover { background: #1e2d40; }
+  .embout-item.critique { border-left-color: var(--red); }
+  .embout-item.elevé { border-left-color: var(--orange); }
+  .embout-item.modéré { border-left-color: var(--yellow); }
+
+  .embout-nom { font-size: 0.72rem; font-weight: 600; flex: 1; }
+  .embout-badge {
+    font-size: 0.6rem;
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-family: 'Space Mono', monospace;
+    font-weight: 700;
+  }
+
+  .badge-critique { background: rgba(239,68,68,0.2); color: var(--red); }
+  .badge-élevé { background: rgba(249,115,22,0.2); color: var(--orange); }
+  .badge-modéré { background: rgba(234,179,8,0.2); color: var(--yellow); }
+
+  /* MAP */
+  #map {
+    width: 100%;
+    height: 100%;
+    background: #0d1b2e;
+  }
+
+  /* RIGHT PANEL */
+  .right-panel {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Results */
+  .result-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    overflow-y: auto;
+  }
+
+  .result-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    animation: slideIn 0.3s ease forwards;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .result-card:hover { border-color: var(--accent); }
+  .result-card.rank-1 { border-color: var(--accent3); }
+
+  .result-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .result-rank {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 800;
+    flex-shrink: 0;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .rank-1 .result-rank { background: var(--accent3); color: var(--bg); }
+
+  .result-name { font-size: 0.78rem; font-weight: 700; flex: 1; }
+
+  .result-meta {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.3rem;
+  }
+
+  .meta-badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .meta-badge.dist { color: var(--accent); border-color: rgba(0,212,255,0.3); }
+  .meta-badge.time { color: var(--accent3); border-color: rgba(46,213,115,0.3); }
+
+  .result-tel {
+    font-size: 0.65rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    margin-top: 0.3rem;
+  }
+
+  /* Stats cards */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.75rem;
+    text-align: center;
+  }
+
+  .stat-num {
+    font-family: 'Space Mono', monospace;
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .stat-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 0.3rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  /* Legend */
+  .legend {
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .legend-marker {
+    width: 14px; height: 14px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .empty-state {
+    text-align: center;
+    padding: 2rem 1rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .empty-state .icon { font-size: 2rem; margin-bottom: 0.5rem; }
+
+  /* Notification */
+  .notif {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: var(--bg);
+    padding: 0.6rem 1.2rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    z-index: 9999;
+    animation: notifIn 0.3s ease;
+    display: none;
+  }
+
+  @keyframes notifIn {
+    from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🚑</div>
+    <div class="logo-text">Ambulance<span>GIS</span> Dakar</div>
+  </div>
+  <div class="header-stats">
+    <div class="hstat">
+      <div class="pulse-dot"></div>
+      <span>Système <span class="hstat-val">ACTIF</span></span>
+    </div>
+    <div class="hstat">🏥 <span class="hstat-val" id="hs-hopitaux">5</span> hôpitaux</div>
+    <div class="hstat">🏪 <span class="hstat-val" id="hs-postes">5</span> postes santé</div>
+    <div class="hstat">💊 <span class="hstat-val" id="hs-pharmacies">5</span> pharmacies</div>
+    <div class="hstat">🚦 <span class="hstat-val" id="hs-zones">7</span> zones congestionnées</div>
+  </div>
+  <div class="header-right">
+    <span>📍 Dakar, Sénégal</span>
+    <span class="time" id="clock">--:--:--</span>
+  </div>
+</header>
+
+<!-- LEFT PANEL -->
+<div class="left-panel">
+
+  <!-- Couches carte -->
+  <div class="panel-section">
+    <div class="section-title">🗂 Couches cartographiques</div>
+    <div class="layer-group">
+      <div class="layer-toggle active" id="layer-hopitaux" onclick="toggleLayer('hopitaux')">
+        <div class="layer-dot" style="background:#ff4757"></div>
+        <span class="layer-name">Hôpitaux</span>
+        <span class="layer-count" id="cnt-hopitaux">5</span>
+      </div>
+      <div class="layer-toggle active" id="layer-postes" onclick="toggleLayer('postes')">
+        <div class="layer-dot" style="background:#ffa502"></div>
+        <span class="layer-name">Postes de Santé</span>
+        <span class="layer-count" id="cnt-postes">5</span>
+      </div>
+      <div class="layer-toggle active" id="layer-pharmacies" onclick="toggleLayer('pharmacies')">
+        <div class="layer-dot" style="background:#2ed573"></div>
+        <span class="layer-name">Pharmacies</span>
+        <span class="layer-count" id="cnt-pharmacies">5</span>
+      </div>
+      <div class="layer-toggle active" id="layer-embouteillages" onclick="toggleLayer('embouteillages')">
+        <div class="layer-dot" style="background:#ff6348"></div>
+        <span class="layer-name">Embouteillages</span>
+        <span class="layer-count" id="cnt-embout">7</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recherche de proximité -->
+  <div class="panel-section">
+    <div class="section-title">📍 Analyse de proximité</div>
+    <div class="search-box">
+      <div class="info-text">Cliquez sur la carte pour définir votre position, puis lancez la recherche</div>
+      <div class="form-label">TYPE DE STRUCTURE</div>
+      <select class="form-select" id="type-structure">
+        <option value="hopitaux">🏥 Hôpitaux</option>
+        <option value="postes_sante">🏪 Postes de Santé</option>
+        <option value="pharmacies">💊 Pharmacies</option>
+      </select>
+      <button class="form-btn secondary" onclick="lancerRecherche()">🔍 Trouver la plus proche</button>
+      <button class="form-btn" onclick="optimiserTrajet()">🚑 Optimiser le trajet</button>
+    </div>
+  </div>
+
+  <!-- Zones d'embouteillages -->
+  <div class="panel-section" style="flex:1; overflow:hidden; display:flex; flex-direction:column;">
+    <div class="section-title">🚦 Zones de congestion</div>
+    <div class="embout-list" id="embout-list">
+      <!-- populated by JS -->
+    </div>
+  </div>
+
+</div>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- RIGHT PANEL -->
+<div class="right-panel">
+
+  <!-- Statistiques -->
+  <div class="panel-section">
+    <div class="section-title">📊 Statistiques</div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-num" style="color:var(--red)" id="stat-h">5</div>
+        <div class="stat-label">Hôpitaux</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" style="color:var(--orange)" id="stat-p">5</div>
+        <div class="stat-label">Postes santé</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" style="color:var(--accent3)" id="stat-ph">5</div>
+        <div class="stat-label">Pharmacies</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" style="color:var(--accent2)" id="stat-zc">2</div>
+        <div class="stat-label">Zones critiques</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Résultats de proximité -->
+  <div class="panel-section" style="flex:1; overflow:hidden; display:flex; flex-direction:column;">
+    <div class="section-title">🎯 Résultats de recherche</div>
+    <div class="result-list" id="result-list">
+      <div class="empty-state">
+        <div class="icon">📍</div>
+        <div>Cliquez sur la carte<br>puis lancez une recherche</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Légende -->
+  <div class="panel-section">
+    <div class="section-title">🗺 Légende</div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-marker" style="background:#ff4757"></div>Hôpital (urgences)</div>
+      <div class="legend-item"><div class="legend-marker" style="background:#ff6b81"></div>Hôpital (sans urgences)</div>
+      <div class="legend-item"><div class="legend-marker" style="background:#ffa502"></div>Poste de santé</div>
+      <div class="legend-item"><div class="legend-marker" style="background:#2ed573"></div>Pharmacie</div>
+      <div class="legend-item"><div class="legend-marker" style="background:#ef4444; border-radius:50%"></div>Embouteillage critique</div>
+      <div class="legend-item"><div class="legend-marker" style="background:#f97316; border-radius:50%"></div>Embouteillage élevé</div>
+      <div class="legend-item"><div class="legend-marker" style="background:#eab308; border-radius:50%"></div>Embouteillage modéré</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="notif" id="notif"></div>
+
+<body>
+
+<div class="info">
+<h3>Hopital le plus proche</h3>
+<p id="resultat">Recherche...</p>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script src="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.js"></script>
+
+<script>
+
+// =======================
+// CREATION CARTE
+// =======================
+
+const map = L.map('map').setView([14.7910,-16.9358],13);
+
+// =======================
+// OPENSTREETMAP
+// =======================
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{
+maxZoom:19
+}
+).addTo(map);
+
+// =======================
+// HOPITAUX
+// =======================
+
+const hopitaux = [
+
+{
+nom:"Hopital Regional de Thies",
+lat:14.7910,
+lng:-16.9358
+},
+
+{
+nom:"Poste de Sante Grand Standing",
+lat:14.8000,
+lng:-16.9300
+},
+
+{
+nom:"Clinique Rahma",
+lat:14.7850,
+lng:-16.9400
+}
+
+];
+
+const pharmacies = [
+
+{
+nom:"pharmacie Moussa Kana Diallo",
+lat:14.777752,
+lng:-16.907472
+
+},
+
+{
+nom:"Pharmacie champ de course",
+lat:14.782004,
+lng:-16.913538
+},
+
+{
+nom:"Pharmacie de la Mairie",
+lat:14.790259,
+lng:-16.925385
+}
+
+];
+// =======================
+// AFFICHER HOPITAUX
+// =======================
+
+hopitaux.forEach(hopital => {
+
+L.marker([hopital.lat,hopital.lng])
+.addTo(map)
+.bindPopup(hopital.nom);
+
+});
+
+// =======================
+// AFFICHER PHARMACIE
+// =======================
+
+pharmacies.forEach(pharmacie => {
+
+L.marker([pharmacie.lat,pharmacie.lng])
+.addTo(map)
+.bindPopup(pharmacie.nom);
+
+});
+// =======================
+// GPS UTILISATEUR
+// =======================
+
+// =======================
+// GPS UTILISATEUR (gestion centralisée)
+// =======================
+
+let userLat = null;
+let userLng = null;
+let userMarker = null;
+let routingControl = null;
+
+function distance(lat1, lng1, lat2, lng2) {
+  const R = 6371; // km (haversine)
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c; // distance en km
+}
+
+function updateUserMarker() {
+  if (userLat === null || userLng === null) return;
+  if (userMarker) {
+    userMarker.setLatLng([userLat, userLng]);
+  } else {
+    userMarker = L.marker([userLat, userLng]).addTo(map).bindPopup('Position Ambulance');
+  }
+}
+
+function showNotif(text) {
+  const n = document.getElementById('notif');
+  n.innerText = text;
+  n.style.display = 'block';
+  setTimeout(() => n.style.display = 'none', 3000);
+}
+
+function findNearest(type) {
+  if (userLat === null || userLng === null) {
+    showNotif('Position inconnue — cliquez sur la carte ou autorisez le GPS');
+    return null;
+  }
+  let list = [];
+  if (type === 'hopitaux') list = hopitaux;
+  else if (type === 'postes_sante' && typeof postes !== 'undefined') list = postes;
+  else if (type === 'pharmacies' && typeof pharmacies !== 'undefined') list = pharmacies;
+  if (!list || list.length === 0) {
+    showNotif('Aucune structure disponible pour: ' + type);
+    return null;
+  }
+  let minD = Infinity;
+  let nearest = null;
+  list.forEach(item => {
+    const d = distance(userLat, userLng, item.lat, item.lng);
+    if (d < minD) { minD = d; nearest = item; }
+  });
+  return nearest;
+}
+
+function showRouteTo(target) {
+  if (!target) return;
+  if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+  routingControl = L.Routing.control({
+    waypoints: [ L.latLng(userLat, userLng), L.latLng(target.lat, target.lng) ],
+    routeWhileDragging: false
+  }).addTo(map);
+  document.getElementById('resultat').innerText = target.nom;
+}
+
+// Définit la position en cliquant sur la carte (utile si GPS non autorisé)
+map.on('click', function(e) {
+  userLat = e.latlng.lat;
+  userLng = e.latlng.lng;
+  updateUserMarker();
+  showNotif('Position définie');
+});
+
+// Récupération GPS (si autorisé)
+navigator.geolocation.getCurrentPosition(function(position) {
+  userLat = position.coords.latitude;
+  userLng = position.coords.longitude;
+  updateUserMarker();
+  const nearest = findNearest('hopitaux');
+  if (nearest) showRouteTo(nearest);
+}, function() {
+  console.warn('GPS impossible ou refusé');
+});
+
+// Fonctions exposées aux boutons
+function lancerRecherche() {
+  const type = document.getElementById('type-structure').value;
+  const nearest = findNearest(type);
+  if (!nearest) return;
+  map.setView([nearest.lat, nearest.lng], 15);
+  L.marker([nearest.lat, nearest.lng]).addTo(map).bindPopup(nearest.nom).openPopup();
+  const results = document.getElementById('result-list');
+  results.innerHTML = `<div class="result-card rank-1"><div class="result-name">${nearest.nom}</div><div class="result-meta"><div class="meta-badge dist">${distance(userLat,userLng,nearest.lat,nearest.lng).toFixed(2)} km</div></div></div>`;
+}
+
+function optimiserTrajet() {
+  const type = document.getElementById('type-structure').value;
+  const nearest = findNearest(type);
+  if (!nearest) return;
+  showRouteTo(nearest);
+  showNotif('Trajet optimisé vers ' + nearest.nom);
+}
+
+</script>
+
+</body>
+</body>
+</html>
